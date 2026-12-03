@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SteelVault 3D Studio — Interactive CRCA Steel Almirah</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
+  <script src="./almirah-scene.js" defer></script>
+  <script src="./ai-engine.js" defer></script>
+  <script src="./manual-engine.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header Toolbar -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">SV</div>
+        <div class="brand-text">
+          <h1>SteelVault 3D Studio</h1>
+          <p>CRCA Cold-Rolled Steel Almirah • Ready-to-Use Unibody</p>
+        </div>
+      </div>
+
+      <nav class="header-presets" aria-label="360° Camera Presets">
+        <button type="button" class="pill-btn" id="btnAutoRotate" aria-pressed="false">360° Auto-Spin</button>
+        <button type="button" class="pill-btn active" data-preset="threeQuarter">3/4 View</button>
+        <button type="button" class="pill-btn" data-preset="front">Front</button>
+        <button type="button" class="pill-btn" data-preset="interior">Interior</button>
+        <button type="button" class="pill-btn" data-preset="side">Side</button>
+        <button type="button" class="pill-btn" data-preset="back">Back</button>
+        <button type="button" class="pill-btn" id="btnHeaderExplode" aria-pressed="false">Explode Parts</button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn-secondary" id="btnOpenQrManual" title="Scan QR for mobile 3D assembly manual">
+          📱 QR Manual
+        </button>
+        <button type="button" class="btn-secondary" id="btnOpenAiKey" title="Optional: Connect Gemini API key">
+          <span id="aiModeDot" aria-hidden="true">●</span> AI Mode
+        </button>
+        <button type="button" class="btn-primary" id="btnOpenQuote">
+          Request Quotation
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <div class="workspace-grid">
+      <!-- 3D Viewport -->
+      <main class="stage-area" aria-label="Interactive 3D Almirah Viewer">
+        <canvas id="three-canvas" tabindex="0" aria-label="3D Steel Almirah Canvas — drag to rotate 360 degrees, scroll to zoom, click any part to inspect"></canvas>
+
+        <!-- Top Stage HUD -->
+        <div class="stage-hud-top">
+          <div class="hud-chip-group">
+            <div class="spec-pill">
+              <span>Size:</span>
+              <strong id="hudDims">78" H × 36" W × 19" D</strong>
+            </div>
+            <div class="spec-pill">
+              <span>Finish:</span>
+              <strong id="hudFinish">Royal Maroon / Pearl Grey</strong>
+            </div>
+            <div class="spec-pill" id="hudStatusPill" role="status" aria-live="polite">
+              <span>360° Drag • Scroll Zoom • Click Part</span>
+            </div>
+          </div>
+
+          <div class="live-price-badge">
+            <span>Est. Ex-Factory</span>
+            <strong id="hudPrice">₹18,500</strong>
+          </div>
+        </div>
+
+        <!-- 3D Floating Callout Pin -->
+        <div class="callout-pin" id="calloutPin" hidden>
+          <div class="callout-card">
+            <span class="callout-dot" aria-hidden="true"></span>
+            <div>
+              <div class="callout-text" id="calloutTitle">Component</div>
+              <div class="callout-sub" id="calloutSub">AI Highlighted</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selected Component Floating Spec Toast -->
+        <section class="part-inspector-toast" id="partToast" aria-label="Selected Component Details" hidden>
+          <div class="part-toast-head">
+            <div>
+              <div class="part-toast-tag" id="toastTag">Selected Part</div>
+              <h2 class="part-toast-title" id="toastTitle">Component Name</h2>
+            </div>
+            <button type="button" class="icon-close-btn" id="btnCloseToast" aria-label="Clear component highlight">✕</button>
+          </div>
+          <p class="part-toast-desc" id="toastDesc"></p>
+          <div class="part-toast-meta">
+            <span id="toastMat"></span>
+            <span id="toastCap"></span>
+          </div>
+        </section>
+
+        <!-- Bottom Quick Mechanism Bar -->
+        <div class="stage-dock">
+          <div class="dock-bar" role="toolbar" aria-label="Working Mechanism Animations">
+            <button type="button" class="dock-btn" id="dockDoors" aria-pressed="false">Open Doors</button>
+            <button type="button" class="dock-btn" id="dockLock" aria-pressed="true">3-Way Lock</button>
+            <button type="button" class="dock-btn" id="dockLocker" aria-pressed="false">Open Safe</button>
+            <button type="button" class="dock-btn" id="dockDrawer" aria-pressed="false">Pull Drawer</button>
+            <button type="button" class="dock-btn" id="dockShelf" aria-pressed="false">Adjust Shelf</button>
+            <button type="button" class="dock-btn demo-btn" id="dockDemo">▶ Play Full Demo</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Studio Drawer -->
+      <aside class="studio-sidebar" aria-label="Product Explorer and Configurator">
+        <div class="tab-nav" role="tablist" aria-label="Studio Sections">
+          <button type="button" class="tab-btn" role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="true">
+            <span class="tab-icon" aria-hidden="true">✨</span>
+            <span>AI Visual</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-parts" aria-controls="panel-parts" aria-selected="false">
+            <span class="tab-icon" aria-hidden="true">🧩</span>
+            <span>Parts (11)</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false">
+            <span class="tab-icon" aria-hidden="true">🎨</span>
+            <span>Customize</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-mech" aria-controls="panel-mech" aria-selected="false">
+            <span class="tab-icon" aria-hidden="true">⚙️</span>
+            <span>Animate</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-install" aria-controls="panel-install" aria-selected="false">
+            <span class="tab-icon" aria-hidden="true">📖</span>
+            <span>3D Manual</span>
+          </button>
+        </div>
+
+        <div class="tab-panels">
+          <!-- TAB 1: AI VISUAL ASSISTANT -->
+          <section class="tab-panel ai-panel-layout" id="panel-ai" role="tabpanel" aria-labelledby="tab-ai">
+            <div class="usp-banner">
+              <span aria-hidden="true">🎯</span>
+              <div>
+                <strong>Visual 3D AI Assistant:</strong> Ask any product question—the AI doesn't just reply with text, it <strong>highlights, focuses, and animates</strong> the exact 3D component visually!
+              </div>
+            </div>
+
+            <div class="quick-prompts" aria-label="Quick Questions">
+              <button type="button" class="prompt-chip" data-ask="How secure is the built-in safe locker?">🔒 Safe Locker Security?</button>
+              <button type="button" class="prompt-chip" data-ask="How does the 3-way locking mechanism work?">🔑 3-Way Lock?</button>
+              <button type="button" class="prompt-chip" data-ask="Can I adjust the lower shelves?">📏 Adjustable Shelves?</button>
+              <button type="button" class="prompt-chip" data-ask="Show the pull-out drawer and its capacity">🗄️ Pull-Out Drawer</button>
+              <button type="button" class="prompt-chip" data-ask="Tell me about the mirror and steel gauge quality">🪞 Mirror &amp; Steel</button>
+              <button type="button" class="prompt-chip" data-ask="How is the installation process done?">🛠️ Installation?</button>
+            </div>
+
+            <div class="chat-stream" id="chatStream" aria-live="polite">
+              <article class="chat-msg assistant">
+                <div class="chat-msg-header">
+                  <span>SteelVault Visual AI</span>
+                  <span>Ready</span>
+                </div>
+                <div>
+                  Welcome! I am your <strong>3D Almirah Visual Assistant</strong>. Ask me anything about the built-in safe locker, 3-way locking mechanism, wavy mirror, adjustable shelves, dimensions, or installation—I will highlight and animate the matching 3D part in real time!
+                </div>
+              </article>
+            </div>
+
+            <form class="chat-form" id="chatForm">
+              <label for="chatInput" class="visually-hidden">Ask a product question</label>
+              <input
+                type="text"
+                id="chatInput"
+                class="chat-input"
+                placeholder="Ask: 'Where is the safe locker?' or 'Show 3-way lock'"
+                autocomplete="off"
+                enterkeyhint="send"
+              >
+              <button type="button" class="chat-mic-btn" id="btnVoiceAsk" title="Ask by voice" aria-label="Voice input">🎤</button>
+              <button type="submit" class="chat-send-btn">Ask</button>
+            </form>
+          </section>
+
+          <!-- TAB 2: INDIVIDUAL PARTS EXPLORER -->
+          <section class="tab-panel" id="panel-parts" role="tabpanel" aria-labelledby="tab-parts" hidden>
+            <div class="section-block">
+              <h2 class="section-title">
+                <span>Exploded Assembly</span>
+                <span id="explodePctLabel">0%</span>
+              </h2>
+              <div class="card-box explode-control">
+                <div class="range-row">
+                  <label for="explodeRange" class="visually-hidden">Explode percentage</label>
+                  <input type="range" id="explodeRange" min="0" max="100" value="0">
+                  <button type="button" class="pill-btn" id="btnResetExplode">Collapse</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="section-block">
+              <h2 class="section-title">
+                <span>11 Engineered Parts</span>
+                <span>Click to Inspect</span>
+              </h2>
+              <div class="parts-list" id="partsList"></div>
+            </div>
+          </section>
+
+          <!-- TAB 3: COLOUR, MATERIAL & CONFIGURATION -->
+          <section class="tab-panel" id="panel-config" role="tabpanel" aria-labelledby="tab-config" hidden>
+            <div class="section-block">
+              <h2 class="section-title"><span>Door Finish &amp; Colour</span></h2>
+              <div class="swatch-grid" id="doorSwatchGrid"></div>
+            </div>
+
+            <div class="section-block">
+              <h2 class="section-title"><span>Cabinet Body Colour</span></h2>
+              <div class="option-grid-2" id="bodyColorGrid"></div>
+            </div>
+
+            <div class="section-block">
+              <h2 class="section-title"><span>Surface Material</span></h2>
+              <div class="toggle-list" id="materialGrid"></div>
+            </div>
+
+            <div class="section-block">
+              <h2 class="section-title"><span>Dimensions / Size</span></h2>
+              <div class="option-grid-3" id="sizeGrid"></div>
+            </div>
+
+            <div class="section-block">
+              <h2 class="section-title"><span>Mirror Configuration</span></h2>
+              <div class="option-grid-3" id="mirrorGrid"></div>
+            </div>
+
+            <div class="section-block">
+              <h2 class="section-title"><span>Add-Ons &amp; Display</span></h2>
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <div class="toggle-meta">
+                    <strong>Show Clothes &amp; Hangers</strong>
+                    <span>Preview real wardrobe capacity inside</span>
+                  </div>
+                  <input type="checkbox" id="chkShowItems" checked>
+                </label>
+                <label class="toggle-row">
+                  <div class="toggle-meta">
+                    <strong>Interior Motion LED Strip (+₹950)</strong>
+                    <span>Auto-glow top light on door open</span>
+                  </div>
+                  <input type="checkbox" id="chkLedStrip">
+                </label>
+                <label class="toggle-row">
+                  <div class="toggle-meta">
+                    <strong>Extra 4th Adjustable Shelf (+₹1,100)</strong>
+                    <span>Adds another full-width steel tier</span>
+                  </div>
+                  <input type="checkbox" id="chkExtraShelf">
+                </label>
+                <label class="toggle-row">
+                  <div class="toggle-meta">
+                    <strong>Digital Keypad Safe (+₹2,400)</strong>
+                    <span>Upgrades inner safe to PIN lock</span>
+                  </div>
+                  <input type="checkbox" id="chkDigitalLocker">
+                </label>
+              </div>
+            </div>
+
+            <button type="button" class="btn-primary" id="btnConfigQuote" style="inline-size: 100%;">
+              Get Quotation for This Configuration
+            </button>
+          </section>
+
+          <!-- TAB 4: WORKING MECHANISMS -->
+          <section class="tab-panel" id="panel-mech" role="tabpanel" aria-labelledby="tab-mech" hidden>
+            <div class="section-block">
+              <button type="button" class="btn-primary" id="btnPlayAllMech" style="inline-size: 100%; margin-block-end: 0.85rem;">
+                ▶ Run Guided Mechanism Showcase (12s)
+              </button>
+
+              <div class="mech-card">
+                <div class="mech-head">
+                  <strong>Main Double Doors Swing</strong>
+                  <span id="lblDoorAngle">0°</span>
+                </div>
+                <p class="mech-desc">Soundless heavy-duty steel hinges open up to 105° for unobstructed access.</p>
+                <div class="range-row">
+                  <label for="rngDoor" class="visually-hidden">Door open angle</label>
+                  <input type="range" id="rngDoor" min="0" max="100" value="0">
+                  <button type="button" class="pill-btn" id="btnToggleDoors">Toggle</button>
+                </div>
+              </div>
+
+              <div class="mech-card">
+                <div class="mech-head">
+                  <strong>3-Way Vertical Locking Rods</strong>
+                  <span id="lblLockState">Locked</span>
+                </div>
+                <p class="mech-desc">Turns lever handle &amp; key to retract/extend top and bottom shoot-bolt steel rods inside right door.</p>
+                <div class="range-row">
+                  <button type="button" class="pill-btn" id="btnLockCycle">Animate Lock / Unlock</button>
+                  <button type="button" class="pill-btn" id="btnInspectLock">Zoom Inside Lock</button>
+                </div>
+              </div>
+
+              <div class="mech-card">
+                <div class="mech-head">
+                  <strong>Built-In Safe Locker Door</strong>
+                  <span id="lblLockerAngle">Closed</span>
+                </div>
+                <p class="mech-desc">Independent reinforced inner steel safe door with key/PIN lock.</p>
+                <div class="range-row">
+                  <label for="rngLocker" class="visually-hidden">Locker door angle</label>
+                  <input type="range" id="rngLocker" min="0" max="100" value="0">
+                  <button type="button" class="pill-btn" id="btnToggleLocker">Toggle</button>
+                </div>
+              </div>
+
+              <div class="mech-card">
+                <div class="mech-head">
+                  <strong>Telescopic Pull-Out Drawer</strong>
+                  <span id="lblDrawerSlide">Closed</span>
+                </div>
+                <p class="mech-desc">Smooth-glide steel channels slide the lockable drawer forward up to 11 inches.</p>
+                <div class="range-row">
+                  <label for="rngDrawer" class="visually-hidden">Drawer extension</label>
+                  <input type="range" id="rngDrawer" min="0" max="100" value="0">
+                  <button type="button" class="pill-btn" id="btnToggleDrawer">Toggle</button>
+                </div>
+              </div>
+
+              <div class="mech-card">
+                <div class="mech-head">
+                  <strong>Adjustable Shelf Height</strong>
+                  <span id="lblShelfPos">Standard</span>
+                </div>
+                <p class="mech-desc">Re-position lower steel shelves along the 4 vertical perforated slot rails.</p>
+                <div class="option-grid-3">
+                  <button type="button" class="choice-btn" data-shelf="-1"><strong>Lower</strong><span>Tall top bay</span></button>
+                  <button type="button" class="choice-btn" data-shelf="0"><strong>Center</strong><span>Balanced</span></button>
+                  <button type="button" class="choice-btn" data-shelf="1"><strong>Upper</strong><span>Tall bottom</span></button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 5: AI 3D ASSEMBLY & MAINTENANCE MANUAL -->
+          <section class="tab-panel" id="panel-install" role="tabpanel" aria-labelledby="tab-install" hidden>
+            <div class="manual-toolbar">
+              <div class="manual-row">
+                <label for="manualLangSelect" class="visually-hidden">Manual Language</label>
+                <select id="manualLangSelect" class="lang-select" aria-label="Manual language">
+                  <option value="en">🇬🇧 English</option>
+                  <option value="hi">🇮🇳 हिन्दी (Hindi)</option>
+                  <option value="es">🇪🇸 Español</option>
+                  <option value="fr">🇫🇷 Français</option>
+                </select>
+                <button type="button" class="pill-btn voice-btn" id="btnVoiceManual" aria-pressed="false">
+                  🔊 AI Voice: Off
+                </button>
+                <button type="button" class="pill-btn" id="btnShowQrFromTab">
+                  📱 QR Code
+                </button>
+              </div>
+
+              <div class="manual-row">
+                <button type="button" class="pill-btn" id="btnManualPrev">◀ Prev</button>
+                <button type="button" class="pill-btn active" id="btnManualReplay">▶ Animate Step</button>
+                <button type="button" class="pill-btn" id="btnManualNext">Next ▶</button>
+                <button type="button" class="pill-btn" id="btnManualExit">Full View</button>
+              </div>
+
+              <div class="range-row" style="font-size:0.74rem;color:var(--text-secondary);">
+                <span>Explode:</span>
+                <label for="manualExplodeRange" class="visually-hidden">Interactive exploded view</label>
+                <input type="range" id="manualExplodeRange" min="0" max="100" value="0">
+                <span id="manualExplodeLbl">0%</span>
+              </div>
+            </div>
+
+            <div class="subtab-bar" role="group" aria-label="Manual Mode">
+              <button type="button" class="subtab-btn" id="subtabAssembly" aria-pressed="true">🛠️ 3D Assembly (6)</button>
+              <button type="button" class="subtab-btn" id="subtabTrouble" aria-pressed="false">🩺 Troubleshoot</button>
+            </div>
+
+            <!-- Subpanel A: Step-by-Step 3D Assembly -->
+            <div id="manualAssemblyPane">
+              <div class="install-step-list" id="installStepsList"></div>
+
+              <div class="card-box" style="margin-block-start: 0.9rem;">
+                <h2 class="section-title" style="margin-block-end: 0.4rem;"><span>Pre-Delivery Space Checklist</span></h2>
+                <ul style="margin: 0; padding-inline-start: 1.1rem; font-size: 0.77rem; color: var(--text-secondary);">
+                  <li>Floor Width: Minimum <strong id="chkWidth">38"</strong> (including 1" side clearance)</li>
+                  <li>Front Swing Space: Minimum <strong>22"</strong> clear in front for doors</li>
+                  <li>Doorway / Lift Check: Diagonal depth <strong>24"</strong> passes standard 30" room doors</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Subpanel B: Product Troubleshooting Assistant -->
+            <div id="manualTroublePane" hidden>
+              <form id="troubleForm" class="chat-form" style="border-block-start:none;padding-block-start:0;margin-block-end:0.75rem;">
+                <label for="troubleInput" class="visually-hidden">Describe an issue</label>
+                <input type="text" id="troubleInput" class="chat-input" placeholder="e.g. Door rubs, lock stiff, shelf wobbles...">
+                <button type="submit" class="chat-send-btn">Diagnose</button>
+              </form>
+              <div class="install-step-list" id="troubleList"></div>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- QUOTATION REQUEST MODAL DIALOG -->
+  <dialog id="quotationDialog" closedby="any" aria-labelledby="quote-dialog-title">
+    <div class="dialog-header">
+      <h1 id="quote-dialog-title">Request Official Quotation</h1>
+      <button type="button" class="icon-close-btn" id="btnCloseQuote" aria-label="Close quotation dialog">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="quote-summary-box">
+        <div style="font-weight: 700; color: var(--accent-strong); margin-block-end: 0.35rem;">Configured 3D Almirah Summary</div>
+        <div class="quote-summary-grid" id="quoteSummaryGrid"></div>
+      </div>
+
+      <form id="quoteForm" class="form-grid">
+        <div class="field">
+          <label for="qName">Full Name <span aria-hidden="true">*</span></label>
+          <input type="text" id="qName" name="fullName" autocomplete="name" required placeholder="e.g. Rajesh Sharma">
+        </div>
+
+        <div class="option-grid-2">
+          <div class="field">
+            <label for="qPhone">Phone / WhatsApp <span aria-hidden="true">*</span></label>
+            <input type="tel" id="qPhone" name="phone" autocomplete="tel" inputmode="tel" required pattern="[0-9+\-\s]{10,15}" placeholder="e.g. 9876543210">
+          </div>
+          <div class="field">
+            <label for="qEmail">Email Address</label>
+            <input type="email" id="qEmail" name="email" autocomplete="email" placeholder="name@example.com">
+          </div>
+        </div>
+
+        <div class="option-grid-2">
+          <div class="field">
+            <label for="qQty">Quantity (Units)</label>
+            <input type="number" id="qQty" name="qty" min="1" max="100" value="1">
+          </div>
+          <div class="field">
+            <label for="qDelivery">Delivery &amp; Placement</label>
+            <select id="qDelivery" name="delivery">
+              <option value="ground">Ground / Lift Delivery (Included)</option>
+              <option value="stairs">Staircase Carry + Room Setup (+₹600)</option>
+              <option value="bulk">Bulk / Institutional Dispatch</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="qAddress">Delivery City / Full Address <span aria-hidden="true">*</span></label>
+          <textarea id="qAddress" name="address" autocomplete="street-address" required placeholder="House/Flat No, Locality, City, PIN Code"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="qNotes">Custom Notes (Optional)</label>
+          <input type="text" id="qNotes" name="notes" placeholder="e.g. Need GST invoice or custom shelf spacing">
+        </div>
+
+        <div class="dialog-footer">
+          <button type="button" class="btn-secondary" id="btnCancelQuote">Cancel</button>
+          <button type="submit" class="btn-primary">Generate Quote &amp; Submit</button>
+        </div>
+      </form>
+
+      <div id="quoteResultBox" class="quote-success" role="status" aria-live="polite" hidden></div>
+    </div>
+  </dialog>
+
+  <!-- QR-BASED 3D PRODUCT MANUAL MODAL -->
+  <dialog id="qrManualDialog" closedby="any" aria-labelledby="qr-dialog-title">
+    <div class="dialog-header">
+      <h1 id="qr-dialog-title">QR-Based 3D Assembly &amp; Care Manual</h1>
+      <button type="button" class="icon-close-btn" id="btnCloseQr" aria-label="Close QR manual dialog">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p style="margin-block-start:0;font-size:0.84rem;color:var(--text-secondary);">
+        Replace traditional paper PDFs: scan this QR code on any smartphone to launch the interactive 3D animated manual in the chosen language with AI voice guidance.
+      </p>
+
+      <div class="qr-preview-box" id="qrSvgContainer" aria-label="Scannable QR code for 3D assembly manual"></div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="qrUrlInput">QR Target Deep-Link URL</label>
+          <input type="url" id="qrUrlInput" spellcheck="false">
+          <span class="field-hint">Auto-updates QR code live. Paste your hosted URL (e.g. GitHub Pages / Vercel) before printing box stickers.</span>
+        </div>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn-secondary" id="btnTestMobileManual">▶ Launch Manual Now</button>
+        <button type="button" class="btn-primary" id="btnDownloadQrCard">⬇ Download Printable QR Card</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- OPTIONAL LIVE GEMINI API KEY MODAL -->
+  <dialog id="aiKeyDialog" closedby="any" aria-labelledby="aikey-dialog-title">
+    <div class="dialog-header">
+      <h1 id="aikey-dialog-title">AI Assistant Mode (100% Standalone)</h1>
+      <button type="button" class="icon-close-btn" id="btnCloseAiKey" aria-label="Close AI settings dialog">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p style="margin-block-start: 0; font-size: 0.84rem; color: var(--text-secondary);">
+        This app works <strong>100% offline/standalone</strong> without any local backend or API key using its built-in bilingual Visual AI engine.
+      </p>
+      <p style="font-size: 0.84rem; color: var(--text-secondary);">
+        Optionally, paste a Google Gemini API key below (kept in your browser session only) to upgrade answers to live Gemini 2.5 Flash while keeping automatic 3D part highlighting active:
+      </p>
+      <form id="aiKeyForm" class="form-grid">
+        <div class="field">
+          <label for="geminiKeyInput">Gemini API Key (Optional)</label>
+          <input type="password" id="geminiKeyInput" placeholder="AIza..." autocomplete="off">
+          <span class="field-hint">Leave blank to use the built-in Visual AI engine.</span>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="btn-secondary" id="btnClearKey">Use Built-In AI</button>
+          <button type="submit" class="btn-primary">Save for Session</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+</body>
+</html>
